@@ -131,9 +131,11 @@ Source: `outputs/imputation_experiment.csv`.
 - `data/clean/tickets.csv`
 - `data/clean/monthly_usage.csv`
 
-## Part B - Relational Layer and SQL Answers
+### Part B — Relational Layer and SQL
 
-Pending implementation.
+```bash
+python build_db.py
+```
 
 ## Part C - Statistical Evidence
 
