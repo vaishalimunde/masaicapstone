@@ -555,5 +555,128 @@ def main():
     print("\nSHA-256 repeatability check: PASSED")
 
 
+# if __name__ == "__main__":
+#     main()
+
+
+import random
+
+
+def imputation_experiment():
+    # Read cleaned subscriber data
+    df = pd.read_csv(
+        CLEAN_DIR / "subscribers.csv"
+    )
+
+    # Select subscribers with original valid charges
+    eligible = df.loc[
+        df["monthly_charges_inr_imputed"]
+        .astype(str).str.lower().eq("false")
+    ].copy()
+
+    eligible = (
+        eligible.sort_values("subscriber_id")
+        .reset_index(drop=True)
+    )
+
+    # Select 200 records reproducibly
+    rng = random.Random(7)
+
+    selected = rng.sample(
+        range(len(eligible)),
+        200
+    )
+
+    # Separate hidden records from remaining records
+    test = eligible.iloc[selected].copy()
+    train = eligible.drop(index=selected).copy()
+
+    actual = test["monthly_charges_inr"]
+
+    # Strategy 1: Global mean
+    global_mean = train[
+        "monthly_charges_inr"
+    ].mean()
+
+    mae_mean = (
+        actual - global_mean
+    ).abs().mean()
+
+    # Strategy 2: Global median
+    global_median = train[
+        "monthly_charges_inr"
+    ].median()
+
+    mae_median = (
+        actual - global_median
+    ).abs().mean()
+
+    # Strategy 3: Plan-specific median
+    plan_medians = train.groupby(
+        "plan_id"
+    )["monthly_charges_inr"].median()
+
+    predictions = test["plan_id"].map(
+        plan_medians
+    )
+
+    assert predictions.notna().all()
+
+    mae_plan = (
+        actual - predictions
+    ).abs().mean()
+
+    # Create experiment results
+    results = pd.DataFrame([
+        {
+            "strategy": "global_mean",
+            "mae_inr": round(float(mae_mean), 2)
+        },
+        {
+            "strategy": "global_median",
+            "mae_inr": round(float(mae_median), 2)
+        },
+        {
+            "strategy": "plan_median",
+            "mae_inr": round(float(mae_plan), 2)
+        }
+    ])
+
+    # Save measured results
+    results.to_csv(
+        OUTPUT_DIR / "imputation_experiment.csv",
+        index=False
+    )
+
+    print("\nIMPUTATION EXPERIMENT")
+    print("=" * 55)
+    print("Eligible subscribers:", len(eligible))
+    print("Hidden charges:", len(test))
+    print("Remaining records:", len(train))
+    print(results.to_string(index=False))
+
+    best = results.loc[
+        results["mae_inr"].idxmin()
+    ]
+
+    print("\nBest strategy:", best["strategy"])
+    print("Lowest MAE:", best["mae_inr"])
+
+    print(
+        "Extra error using global mean:",
+        round(mae_mean - mae_plan, 2)
+    )
+
+    print(
+        "Extra error using global median:",
+        round(mae_median - mae_plan, 2)
+    )
+
+    print("=" * 55)
+
+    return results
+
+
 if __name__ == "__main__":
     main()
+    imputation_experiment()
