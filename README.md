@@ -157,7 +157,54 @@ Source: `outputs/constraint_tests.csv`.
 
 ## Part C - Statistical Evidence
 
-Pending implementation.
+### How to run
+
+```bash
+python part_c_stats.py
+pytest -q tests/test_charts.py | tee outputs/pytest_charts.txt
+```
+
+### C-1. Hypothesis Testing
+
+All five hypothesis tests were conducted at a significance level of 0.05.
+
+**T1 — One-sample t-test**
+
+- H0: Mean ticket resolution time equals 24 hours.
+- H1: Mean ticket resolution time differs from 24 hours.
+- Test selection: One population mean is compared against a fixed target.
+- Result: t = 7.30, df = 3491. Reject H0.
+- Business interpretation: Average ticket resolution time is significantly higher than the 24-hour target.
+
+**T2 — Independent two-sample t-test**
+
+- H0: Weekday and weekend mean resolution times are equal.
+- H1: Weekday and weekend mean resolution times differ.
+- Test selection: The two groups contain different tickets rather than paired observations.
+- Result: t = -1.34, df = 3490. Fail to reject H0.
+- Business interpretation: There is insufficient evidence of a difference between weekday and weekend resolution times.
+
+**T3 — Paired t-test**
+
+- H0: The mean difference between agent resolution hours before and after the intervention is zero.
+- H1: The mean difference is not zero.
+- Test selection: Before and after measurements belong to the same 30 agents.
+- Result: t = 4.82, df = 29. Reject H0.
+- Business interpretation: Agents' resolution times decreased significantly after the intervention.
+
+**T4 — One-way ANOVA**
+
+- H0: All four metro cities have equal mean resolution times.
+- H1: At least one city has a different mean resolution time.
+- Test selection: ANOVA compares means across more than two groups.
+- Result: F = 12.38, between-groups df = 3. Reject H0.
+- Business interpretation: Average resolution times differ across metro cities, warranting further investigation.
+
+**T5 — Chi-square test of independence**
+
+- H0: Support channel and city are independent.
+- H1: Support channel and city are associated.
+- Test selection: Both variables are categorical and are represented in
 
 ## Part D - Churn Prediction
 
