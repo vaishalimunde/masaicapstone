@@ -1,0 +1,6 @@
+test_id,description,statistic,df,p_value,decision
+T1,Mean resolution time versus 24 hours,7.3,3491,3.439193180554254e-13,reject_H0
+T2,Weekday versus weekend resolution time,-1.34,3490,0.17990432259572073,fail_to_reject_H0
+T3,Agent resolution hours before versus after,4.82,29,4.19496826879885e-05,reject_H0
+T4,Mean resolution time across four metro cities,12.38,3,4.9639262232253955e-08,reject_H0
+T5,Association between metro city and channel,42.39,6,1.53930138850566e-07,reject_H0
