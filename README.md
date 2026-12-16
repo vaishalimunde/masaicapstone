@@ -135,11 +135,29 @@ Source: `outputs/imputation_experiment.csv`.
 
 ### Part B - Relational Layer and SQL
 
+### Part B - Relational Layer and SQL
+
 ```bash
 python build_db.py
 python run_queries.py
 cp outputs/sql_q09_features.csv outputs/subscriber_features.csv
+python part_b_reconcile.py
 ```
+### B-2. Database Constraint Protection
+
+1. **Unknown plan (Foreign Key):** Prevented a subscriber from being assigned to a nonexistent plan, which would otherwise produce incorrect plan-level revenue and churn summaries.
+
+2. **Duplicate subscriber ID (Primary Key):** Prevented duplicate subscriber records, which could inflate customer counts and distort churn statistics.
+
+3. **Duplicate phone number (Unique):** Prevented multiple subscribers from sharing the same registered phone number, which could cause customer identification and communication errors.
+
+4. **Missing subscriber name (Not Null):** Prevented incomplete customer records, which could affect customer identification and personalized support.
+
+5. **Unknown subscriber in tickets (Foreign Key):** Prevented orphan support tickets, which would otherwise distort complaint counts and subscriber-level machine learning features.
+
+All five invalid inserts raised an IntegrityError. The defaults test successfully returned country=India and support_calls_30d=0. All test inserts were rolled back, leaving the original database counts unchanged.
+
+Source: `outputs/constraint_tests.csv`.
 
 ## Part C - Statistical Evidence
 
