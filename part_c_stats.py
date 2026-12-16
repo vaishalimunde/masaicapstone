@@ -329,6 +329,433 @@ def main():
     print("Part C Task 2 completed successfully")
 
 
+# if __name__ == "__main__":
+#     main()
+
+
+def hypothesis_tests(closed):
+
+    alpha = 0.05
+    results = []
+
+    def add_result(test_id, description, statistic, df, p_value):
+
+        decision = (
+            "reject_H0"
+            if p_value < alpha
+            else "fail_to_reject_H0"
+        )
+
+        results.append({
+            "test_id": test_id,
+            "description": description,
+            "statistic": round(float(statistic), 2),
+            "df": int(df),
+            "p_value": float(p_value),
+            "decision": decision
+        })
+
+    # =====================================
+    # T1: One-sample t-test
+    # =====================================
+
+    values = closed["resolution_hours"].to_numpy(
+        dtype=float
+    )
+
+    n = len(values)
+    sample_mean = np.mean(values)
+    sample_std = np.std(values, ddof=1)
+
+    t1 = (
+        (sample_mean - 24)
+        / (sample_std / np.sqrt(n))
+    )
+
+    df1 = n - 1
+
+    p1 = 2 * stats.t.sf(
+        abs(t1),
+        df1
+    )
+
+    add_result(
+        "T1",
+        "Mean resolution time versus 24 hours",
+        t1,
+        df1,
+        p1
+    )
+
+    # =====================================
+    # T2: Independent two-sample t-test
+    # =====================================
+
+    dates = pd.to_datetime(
+        closed["created_at"],
+        format="mixed"
+    )
+
+    weekday = closed.loc[
+        dates.dt.dayofweek < 5,
+        "resolution_hours"
+    ].to_numpy(dtype=float)
+
+    weekend = closed.loc[
+        dates.dt.dayofweek >= 5,
+        "resolution_hours"
+    ].to_numpy(dtype=float)
+
+    n1 = len(weekday)
+    n2 = len(weekend)
+
+    mean1 = np.mean(weekday)
+    mean2 = np.mean(weekend)
+
+    var1 = np.var(weekday, ddof=1)
+    var2 = np.var(weekend, ddof=1)
+
+    standard_error = np.sqrt(
+        var1 / n1 + var2 / n2
+    )
+
+    t2 = (
+        (mean1 - mean2)
+        / standard_error
+    )
+
+    # Simplified df required by assignment
+    df2 = n1 + n2 - 2
+
+    p2 = 2 * stats.t.sf(
+        abs(t2),
+        df2
+    )
+
+    add_result(
+        "T2",
+        "Weekday versus weekend resolution time",
+        t2,
+        df2,
+        p2
+    )
+
+    # =====================================
+    # T3: Paired t-test
+    # =====================================
+
+    agents = pd.read_csv(
+        DATA_DIR / "agents.csv"
+    )
+
+    differences = (
+        agents["hours_before"]
+        - agents["hours_after"]
+    ).to_numpy(dtype=float)
+
+    n_agents = len(differences)
+
+    mean_difference = np.mean(differences)
+
+    std_difference = np.std(
+        differences,
+        ddof=1
+    )
+
+    t3 = (
+        mean_difference
+        / (std_difference / np.sqrt(n_agents))
+    )
+
+    df3 = n_agents - 1
+
+    p3 = 2 * stats.t.sf(
+        abs(t3),
+        df3
+    )
+
+    add_result(
+        "T3",
+        "Agent resolution hours before versus after",
+        t3,
+        df3,
+        p3
+    )
+
+    # =====================================
+    # T4: One-way ANOVA
+    # =====================================
+
+    metro_cities = [
+        "Bengaluru",
+        "Delhi",
+        "Hyderabad",
+        "Mumbai"
+    ]
+
+    metro = closed.loc[
+        closed["city"].isin(metro_cities)
+    ].copy()
+
+    groups = [
+        metro.loc[
+            metro["city"] == city,
+            "resolution_hours"
+        ].to_numpy(dtype=float)
+        for city in metro_cities
+    ]
+
+    f_statistic, p4 = stats.f_oneway(
+        *groups
+    )
+
+    df4 = len(groups) - 1
+
+    add_result(
+        "T4",
+        "Mean resolution time across four metro cities",
+        f_statistic,
+        df4,
+        p4
+    )
+
+    # =====================================
+    # T5: Chi-square test of independence
+    # =====================================
+
+    contingency_table = pd.crosstab(
+        metro["city"],
+        metro["channel"]
+    )
+
+    chi2, p5, df5, expected = (
+        stats.chi2_contingency(
+            contingency_table
+        )
+    )
+
+    add_result(
+        "T5",
+        "Association between metro city and channel",
+        chi2,
+        df5,
+        p5
+    )
+
+    # =====================================
+    # Save all hypothesis test results
+    # =====================================
+
+    report = pd.DataFrame(results)
+
+    report.to_csv(
+        OUTPUT_DIR / "hypothesis_tests.csv",
+        index=False
+    )
+
+    print("\nHYPOTHESIS TESTS")
+    print("=" * 80)
+    print(report.to_string(index=False))
+
+    print("\nCITY AND CHANNEL CONTINGENCY TABLE")
+    print(contingency_table)
+
+    print("\nTotal hypothesis tests:", len(report))
+    print(
+        "Rejected H0:",
+        (report["decision"] == "reject_H0").sum()
+    )
+    print(
+        "Failed to reject H0:",
+        (report["decision"] == "fail_to_reject_H0").sum()
+    )
+
+    return report
+
+
+def main():
+
+    closed = load_closed_tickets()
+
+    print("Closed tickets:", len(closed))
+
+    assert len(closed) == 3492
+
+    # Task C1
+    descriptive_statistics(closed)
+    detect_outliers(closed)
+
+    # Task C2
+    sampling_analysis(closed)
+    central_limit_theorem(closed)
+
+    # Task C3
+    hypothesis_tests(closed)
+
+    print("\nPart C Task 1 completed successfully")
+    print("Part C Task 2 completed successfully")
+    print("Part C Task 3 completed successfully")
+
+
+def confidence_intervals(closed):
+
+    cities = [
+        "Bengaluru",
+        "Delhi",
+        "Hyderabad",
+        "Mumbai"
+    ]
+
+    results = []
+
+    for city in cities:
+
+        values = closed.loc[
+            closed["city"] == city,
+            "resolution_hours"
+        ].to_numpy(dtype=float)
+
+        n = len(values)
+        mean = np.mean(values)
+        std = np.std(values, ddof=1)
+
+        standard_error = std / np.sqrt(n)
+
+        t_critical = stats.t.ppf(
+            0.975, df=n - 1
+        )
+
+        margin = t_critical * standard_error
+
+        results.append({
+            "city": city,
+            "n": n,
+            "mean": round(mean, 2),
+            "ci_low": round(mean - margin, 2),
+            "ci_high": round(mean + margin, 2)
+        })
+
+    report = pd.DataFrame(results)
+
+    report.to_csv(
+        OUTPUT_DIR / "confidence_intervals.csv",
+        index=False
+    )
+
+    print("\nCONFIDENCE INTERVALS")
+    print("=" * 50)
+    print(report.to_string(index=False))
+
+    return report
+
+
+def error_rates(closed):
+
+    values = closed["resolution_hours"].to_numpy(
+        dtype=float
+    )
+
+    scenarios = [
+        (24, 40),
+        (28, 40),
+        (24, 160),
+        (28, 160)
+    ]
+
+    results = []
+
+    for true_mean, sample_size in scenarios:
+
+        # Shift population to the required mean
+        population = (
+            values - values.mean() + true_mean
+        )
+
+        # Fresh generator for each scenario
+        rng = np.random.default_rng(11)
+
+        rejected = 0
+        studies = 2000
+
+        t_critical = stats.t.ppf(
+            0.975,
+            df=sample_size - 1
+        )
+
+        for _ in range(studies):
+
+            sample = rng.choice(
+                population,
+                size=sample_size,
+                replace=True
+            )
+
+            sample_mean = np.mean(sample)
+
+            sample_std = np.std(
+                sample,
+                ddof=1
+            )
+
+            standard_error = (
+                sample_std / np.sqrt(sample_size)
+            )
+
+            t_statistic = (
+                (sample_mean - 24)
+                / standard_error
+            )
+
+            if abs(t_statistic) > t_critical:
+                rejected += 1
+
+        rejection_rate = rejected / studies
+
+        results.append({
+            "true_mean": true_mean,
+            "sample_size": sample_size,
+            "rejection_rate": rejection_rate
+        })
+
+    report = pd.DataFrame(results)
+
+    report.to_csv(
+        OUTPUT_DIR / "error_rates.csv",
+        index=False
+    )
+
+    print("\nERROR RATES AND STATISTICAL POWER")
+    print("=" * 50)
+    print(report.to_string(index=False))
+
+    return report
+
+
+def main():
+    closed = load_closed_tickets()
+
+    print("Closed tickets:", len(closed))
+    assert len(closed) == 3492
+
+    # Task C1
+    descriptive_statistics(closed)
+    detect_outliers(closed)
+
+    # Task C2
+    sampling_analysis(closed)
+    central_limit_theorem(closed)
+
+    # Task C3
+    hypothesis_tests(closed)
+
+    # Task C4
+    confidence_intervals(closed)
+    error_rates(closed)
+
+    print("\nPart C Tasks 1 to 4 completed successfully")
+
+
 if __name__ == "__main__":
     main()
+
 
