@@ -133,8 +133,12 @@ Source: `outputs/imputation_experiment.csv`.
 
 ### Part B — Relational Layer and SQL
 
+### Part B - Relational Layer and SQL
+
 ```bash
 python build_db.py
+python run_queries.py
+cp outputs/sql_q09_features.csv outputs/subscriber_features.csv
 ```
 
 ## Part C - Statistical Evidence
