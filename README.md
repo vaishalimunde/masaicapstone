@@ -210,6 +210,8 @@ All five hypothesis tests were conducted at a significance level of 0.05.
 
 ### D-1. Data Leakage Detection
 
+### D-2. Trade-off: Machine Learning Model Selection
+
 ## Part E - AI Customer Support and Retention
 
 Pending implementation.
@@ -219,6 +221,8 @@ Pending implementation.
 | Answer | Alternatives compared | Measured numbers and file | Choice | What it costs |
 |---|---|---|---|---|
 | A-2 | Global mean, global median, plan median | MAE: INR 194.38, 187.15, 50.25 (`outputs/imputation_experiment.csv`) | Plan median | Requires reliable plan IDs and sufficient valid observations per plan. |
+
+| D-2: Logistic Regression vs Decision Tree vs Gradient Boosting | Actual AUC means, two-standard-deviation ranges, accuracy gaps and fit times (`outputs/model_comparison.csv`) | Logistic Regression | May miss nonlinear relationships and complex feature interactions |
 
 ## Decision Memo
 
