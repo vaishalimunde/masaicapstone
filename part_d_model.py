@@ -10,6 +10,8 @@ from sklearn.metrics import accuracy_score, recall_score
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
 
 
 OUTPUT_DIR = Path("outputs")
@@ -184,6 +186,219 @@ def split_and_baseline(
     return results
 
 
+# Task 2: Prepare potential leakage features
+def prepare_leakage_features(df):
+
+    leaks = pd.DataFrame(index=df.index)
+
+    leaks["retention_offer_declined"] = (
+        df["retention_offer_declined"].astype(float)
+    )
+
+    # Convert cancellation reason into a binary indicator.
+    # 1 = cancellation reason exists
+    # 0 = cancellation reason is empty
+
+    leaks["cancellation_reason"] = (
+        df["cancellation_reason"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+        .ne("")
+        .astype(int)
+    )
+
+    return leaks
+
+# Task 2A: Single-feature leakage scan
+def leakage_scan(df, y):
+
+    scan_features = df[NUMERIC_FEATURES].copy()
+
+    # Median imputation for the diagnostic scan only
+    scan_features["avg_resolution_hours"] = (
+        scan_features["avg_resolution_hours"]
+        .fillna(
+            scan_features["avg_resolution_hours"].median()
+        )
+    )
+
+    leaks = prepare_leakage_features(df)
+
+    scan_features = pd.concat(
+        [scan_features, leaks],
+        axis=1
+    )
+
+    results = []
+
+    for feature in scan_features.columns:
+
+        raw_auc = roc_auc_score(
+            y,
+            scan_features[feature]
+        )
+
+        # Direction-free ROC-AUC
+        adjusted_auc = max(
+            raw_auc,
+            1 - raw_auc
+        )
+
+        results.append({
+            "feature": feature,
+            "single_feature_auc": adjusted_auc,
+            "flagged": adjusted_auc >= 0.90
+        })
+
+    report = pd.DataFrame(results)
+
+    report = report.sort_values(
+        "single_feature_auc",
+        ascending=False
+    ).reset_index(drop=True)
+
+    assert len(report) == 11
+
+    report.to_csv(
+        OUTPUT_DIR / "leakage_scan.csv",
+        index=False,
+        float_format="%.6f"
+    )
+
+    print("\nSINGLE-FEATURE LEAKAGE SCAN")
+    print("=" * 65)
+    print(report.to_string(index=False))
+
+    return report
+
+# Task 2B: Compare clean and leaked models
+def leakage_model_comparison(
+    df,
+    X_train,
+    X_test,
+    y_train,
+    y_test
+):
+
+    leaks = prepare_leakage_features(df)
+
+    # Use exactly the same training and testing subscribers
+    X_train_leaks = pd.concat(
+        [
+            X_train,
+            leaks.loc[X_train.index]
+        ],
+        axis=1
+    )
+
+    X_test_leaks = pd.concat(
+        [
+            X_test,
+            leaks.loc[X_test.index]
+        ],
+        axis=1
+    )
+
+    variants = {
+        "clean": (
+            X_train,
+            X_test
+        ),
+        "with_leaks": (
+            X_train_leaks,
+            X_test_leaks
+        )
+    }
+
+    results = []
+
+    for variant, datasets in variants.items():
+
+        train_data, test_data = datasets
+
+        pipeline = build_pipeline(
+            LogisticRegression(
+                max_iter=1000,
+                random_state=RANDOM_STATE
+            )
+        )
+
+        # Fit only on training rows
+        pipeline.fit(
+            train_data,
+            y_train
+        )
+
+        probabilities = pipeline.predict_proba(
+            test_data
+        )[:, 1]
+
+        test_auc = roc_auc_score(
+            y_test,
+            probabilities
+        )
+
+        # Extract standardised logistic regression coefficients
+        coefficients = (
+            pipeline.named_steps["logisticregression"]
+            .coef_[0]
+        )
+
+        abs_coefficients = np.abs(
+            coefficients
+        )
+
+        largest_index = np.argmax(
+            abs_coefficients
+        )
+
+        largest_coefficient = (
+            abs_coefficients[largest_index]
+        )
+
+        other_coefficients = np.delete(
+            abs_coefficients,
+            largest_index
+        )
+
+        median_other_coefficients = np.median(
+            other_coefficients
+        )
+
+        results.append({
+            "variant": variant,
+            "test_auc": test_auc,
+            "largest_abs_coefficient":
+                largest_coefficient,
+            "median_abs_other_coefficients":
+                median_other_coefficients
+        })
+
+        print(f"\nModel: {variant}")
+        print("Number of features:", train_data.shape[1])
+        print("Test ROC-AUC:", round(test_auc, 4))
+
+        print(
+            "Strongest feature:",
+            train_data.columns[largest_index]
+        )
+
+    report = pd.DataFrame(results)
+
+    report.to_csv(
+        OUTPUT_DIR / "leakage_model_comparison.csv",
+        index=False,
+        float_format="%.6f"
+    )
+
+    print("\nLEAKAGE MODEL COMPARISON")
+    print("=" * 65)
+    print(report.to_string(index=False))
+
+    return report
+
+
 def main():
 
     df = load_features()
@@ -194,7 +409,7 @@ def main():
         split_data(X, y)
     )
 
-    # Task 1
+    # Task 1: Split and baseline
     split_and_baseline(
         X_train,
         X_test,
@@ -202,7 +417,20 @@ def main():
         y_test
     )
 
+    # Task 2A: Leakage scan
+    leakage_scan(df, y)
+
+    # Task 2B: Logistic regression comparison
+    leakage_model_comparison(
+        df,
+        X_train,
+        X_test,
+        y_train,
+        y_test
+    )
+
     print("\nPart D Task 1 completed successfully")
+    print("Part D Task 2 completed successfully")
 
 
 if __name__ == "__main__":

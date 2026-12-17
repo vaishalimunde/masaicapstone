@@ -206,9 +206,9 @@ All five hypothesis tests were conducted at a significance level of 0.05.
 - H1: Support channel and city are associated.
 - Test selection: Both variables are categorical and are represented in
 
-## Part D - Churn Prediction
+## Part D — Churn Model, Leakage Check and Outreach Threshold
 
-Pending implementation.
+### D-1. Data Leakage Detection
 
 ## Part E - AI Customer Support and Retention
 
