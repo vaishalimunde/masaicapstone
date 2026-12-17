@@ -12,6 +12,13 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import (
+    RandomForestClassifier,
+    GradientBoostingClassifier
+)
 
 
 OUTPUT_DIR = Path("outputs")
@@ -399,6 +406,229 @@ def leakage_model_comparison(
     return report
 
 
+# Task 3A: Define all 16 machine learning models
+def get_models():
+
+    models = {
+
+        # Logistic Regression
+        "lr": LogisticRegression(
+            max_iter=1000,
+            random_state=RANDOM_STATE
+        ),
+
+        # K-Nearest Neighbors
+        "knn_k3": KNeighborsClassifier(
+            n_neighbors=3,
+            p=2
+        ),
+
+        "knn_k5": KNeighborsClassifier(
+            n_neighbors=5,
+            p=2
+        ),
+
+        "knn_k7": KNeighborsClassifier(
+            n_neighbors=7,
+            p=2
+        ),
+
+        "knn_k9": KNeighborsClassifier(
+            n_neighbors=9,
+            p=2
+        ),
+
+        "knn_k11": KNeighborsClassifier(
+            n_neighbors=11,
+            p=2
+        ),
+
+        "knn_k7_manhattan": KNeighborsClassifier(
+            n_neighbors=7,
+            p=1
+        ),
+
+        # Decision Trees
+        "dt_entropy": DecisionTreeClassifier(
+            criterion="entropy",
+            random_state=RANDOM_STATE
+        ),
+
+        "dt_gini": DecisionTreeClassifier(
+            criterion="gini",
+            random_state=RANDOM_STATE
+        ),
+
+        "dt_entropy_d4": DecisionTreeClassifier(
+            criterion="entropy",
+            max_depth=4,
+            random_state=RANDOM_STATE
+        ),
+
+        # Random Forests
+        "rf_10": RandomForestClassifier(
+            n_estimators=10,
+            random_state=RANDOM_STATE
+        ),
+
+        "rf_20": RandomForestClassifier(
+            n_estimators=20,
+            random_state=RANDOM_STATE
+        ),
+
+        "rf_50": RandomForestClassifier(
+            n_estimators=50,
+            random_state=RANDOM_STATE
+        ),
+
+        "rf_100": RandomForestClassifier(
+            n_estimators=100,
+            random_state=RANDOM_STATE
+        ),
+
+        # Gradient Boosting
+        "gb_lr0.1": GradientBoostingClassifier(
+            learning_rate=0.1,
+            max_depth=3,
+            n_estimators=100,
+            random_state=RANDOM_STATE
+        ),
+
+        "gb_lr0.5": GradientBoostingClassifier(
+            learning_rate=0.5,
+            max_depth=3,
+            n_estimators=100,
+            random_state=RANDOM_STATE
+        )
+    }
+
+    assert len(models) == 16
+
+    return models
+
+# Task 3B: Compare all models using cross-validation
+def compare_models(X_train, y_train):
+
+    models = get_models()
+
+    cv = StratifiedKFold(
+        n_splits=5,
+        shuffle=True,
+        random_state=RANDOM_STATE
+    )
+
+    scoring = [
+        "f1",
+        "roc_auc",
+        "accuracy"
+    ]
+
+    results = []
+
+    print("\nMODEL COMPARISON")
+    print("=" * 65)
+
+    for i, (name, model) in enumerate(
+        models.items(), start=1
+    ):
+
+        print(
+            f"\n[{i}/16] Training {name}...",
+            flush=True
+        )
+
+        # Reuse the pipeline from Task 1
+        pipeline = build_pipeline(model)
+
+        scores = cross_validate(
+            pipeline,
+            X_train,
+            y_train,
+            cv=cv,
+            scoring=scoring,
+            return_train_score=True,
+            error_score="raise"
+        )
+
+        # Calculate mean and sample standard deviation
+        f1_mean = np.mean(
+            scores["test_f1"]
+        )
+
+        f1_std = np.std(
+            scores["test_f1"],
+            ddof=1
+        )
+
+        auc_mean = np.mean(
+            scores["test_roc_auc"]
+        )
+
+        auc_std = np.std(
+            scores["test_roc_auc"],
+            ddof=1
+        )
+
+        accuracy_mean = np.mean(
+            scores["test_accuracy"]
+        )
+
+        train_accuracy = np.mean(
+            scores["train_accuracy"]
+        )
+
+        fit_seconds = np.mean(
+            scores["fit_time"]
+        )
+
+        results.append({
+            "model": name,
+            "cv_f1_mean": f1_mean,
+            "cv_f1_std": f1_std,
+            "cv_auc_mean": auc_mean,
+            "cv_auc_std": auc_std,
+            "cv_auc_low": auc_mean - 2 * auc_std,
+            "cv_auc_high": auc_mean + 2 * auc_std,
+            "cv_accuracy_mean": accuracy_mean,
+            "train_accuracy_mean": train_accuracy,
+            "fit_seconds_mean": fit_seconds
+        })
+
+        print(f"CV F1: {f1_mean:.4f}")
+        print(f"CV AUC: {auc_mean:.4f}")
+        print(f"CV accuracy: {accuracy_mean:.4f}")
+        print(f"Train accuracy: {train_accuracy:.4f}")
+        print(f"Mean fit time: {fit_seconds:.4f}s")
+
+    report = pd.DataFrame(results)
+
+    assert len(report) == 16
+
+    report.to_csv(
+        OUTPUT_DIR / "model_comparison.csv",
+        index=False,
+        float_format="%.6f"
+    )
+
+    print("\nFINAL MODEL COMPARISON")
+    print("=" * 65)
+
+    print(
+        report.round(4).to_string(index=False)
+    )
+
+    best_model = report.loc[
+        report["cv_auc_mean"].idxmax()
+    ]
+
+    print("\nBEST MODEL BY ROC-AUC")
+    print("Model:", best_model["model"])
+    print("Mean AUC:", round(best_model["cv_auc_mean"], 4))
+    print("Mean F1:", round(best_model["cv_f1_mean"], 4))
+
+    return report
+
+
 def main():
 
     df = load_features()
@@ -420,7 +650,7 @@ def main():
     # Task 2A: Leakage scan
     leakage_scan(df, y)
 
-    # Task 2B: Logistic regression comparison
+    # Task 2B: Leakage model comparison
     leakage_model_comparison(
         df,
         X_train,
@@ -429,8 +659,15 @@ def main():
         y_test
     )
 
+    # Task 3: Compare all 16 models
+    compare_models(
+        X_train,
+        y_train
+    )
+
     print("\nPart D Task 1 completed successfully")
     print("Part D Task 2 completed successfully")
+    print("Part D Task 3 completed successfully")
 
 
 if __name__ == "__main__":
