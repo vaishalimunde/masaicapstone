@@ -19,7 +19,8 @@ from sklearn.ensemble import (
     RandomForestClassifier,
     GradientBoostingClassifier
 )
-
+from imblearn.over_sampling import SMOTE
+from sklearn.metrics import precision_score, f1_score
 
 OUTPUT_DIR = Path("outputs")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -629,6 +630,239 @@ def compare_models(X_train, y_train):
     return report
 
 
+# Task 4: Handle class imbalance
+def compare_imbalance(
+    X_train,
+    X_test,
+    y_train,
+    y_test
+):
+
+    print("\nCLASS IMBALANCE COMPARISON")
+    print("=" * 65)
+
+    # ----------------------------------------
+    # 1. Fit preprocessing on training data
+    # ----------------------------------------
+
+    imputer = SimpleImputer(
+        strategy="median"
+    )
+
+    X_train_imputed = imputer.fit_transform(
+        X_train
+    )
+
+    X_test_imputed = imputer.transform(
+        X_test
+    )
+
+    scaler = StandardScaler()
+
+    X_train_scaled = scaler.fit_transform(
+        X_train_imputed
+    )
+
+    X_test_scaled = scaler.transform(
+        X_test_imputed
+    )
+
+    # ----------------------------------------
+    # 2. Apply SMOTE to training data only
+    # ----------------------------------------
+
+    smote = SMOTE(
+        random_state=RANDOM_STATE
+    )
+
+    X_train_smote, y_train_smote = (
+        smote.fit_resample(
+            X_train_scaled,
+            y_train
+        )
+    )
+
+    print("\nBefore SMOTE:")
+    print("Training rows:", len(y_train))
+    print("Retained:", int((y_train == 0).sum()))
+    print("Churned:", int((y_train == 1).sum()))
+
+    print("\nAfter SMOTE:")
+    print("Training rows:", len(y_train_smote))
+
+    print(
+        "Retained:",
+        int((y_train_smote == 0).sum())
+    )
+
+    print(
+        "Churned:",
+        int((y_train_smote == 1).sum())
+    )
+
+    print("\nTest rows:", len(y_test))
+
+    assert len(y_train_smote) == 3290
+    assert int(y_train_smote.sum()) == 1645
+    assert len(y_test) == 478
+
+    # ----------------------------------------
+    # 3. Define three training strategies
+    # ----------------------------------------
+
+    strategies = {
+
+        "none": (
+            LogisticRegression(
+                max_iter=1000,
+                random_state=RANDOM_STATE
+            ),
+            X_train_scaled,
+            y_train
+        ),
+
+        "class_weight_balanced": (
+            LogisticRegression(
+                max_iter=1000,
+                class_weight="balanced",
+                random_state=RANDOM_STATE
+            ),
+            X_train_scaled,
+            y_train
+        ),
+
+        "smote": (
+            LogisticRegression(
+                max_iter=1000,
+                random_state=RANDOM_STATE
+            ),
+            X_train_smote,
+            y_train_smote
+        )
+    }
+
+    # ----------------------------------------
+    # 4. Train and evaluate each strategy
+    # ----------------------------------------
+
+    results = []
+
+    for strategy, settings in strategies.items():
+
+        model, train_data, train_target = settings
+
+        model.fit(
+            train_data,
+            train_target
+        )
+
+        probabilities = model.predict_proba(
+            X_test_scaled
+        )[:, 1]
+
+        predictions = (
+            probabilities >= 0.50
+        ).astype(int)
+
+        results.append({
+
+            "strategy": strategy,
+
+            "accuracy": accuracy_score(
+                y_test,
+                predictions
+            ),
+
+            "precision": precision_score(
+                y_test,
+                predictions,
+                zero_division=0
+            ),
+
+            "recall": recall_score(
+                y_test,
+                predictions,
+                zero_division=0
+            ),
+
+            "f1": f1_score(
+                y_test,
+                predictions,
+                zero_division=0
+            ),
+
+            "roc_auc": roc_auc_score(
+                y_test,
+                probabilities
+            )
+        })
+
+    # ----------------------------------------
+    # 5. Save imbalance comparison
+    # ----------------------------------------
+
+    report = pd.DataFrame(results)
+
+    assert len(report) == 3
+
+    report.to_csv(
+        OUTPUT_DIR / "imbalance_comparison.csv",
+        index=False,
+        float_format="%.6f"
+    )
+
+    # ----------------------------------------
+    # 6. Update existing baseline JSON
+    # ----------------------------------------
+
+    baseline_path = (
+        OUTPUT_DIR / "split_and_baseline.json"
+    )
+
+    with open(
+        baseline_path,
+        "r",
+        encoding="utf-8"
+    ) as file:
+
+        baseline = json.load(file)
+
+    baseline["smote_train_rows"] = int(
+        len(y_train_smote)
+    )
+
+    baseline["smote_train_churners"] = int(
+        y_train_smote.sum()
+    )
+
+    with open(
+        baseline_path,
+        "w",
+        encoding="utf-8"
+    ) as file:
+
+        json.dump(
+            baseline,
+            file,
+            indent=4
+        )
+
+    # ----------------------------------------
+    # 7. Display results
+    # ----------------------------------------
+
+    print("\nIMBALANCE COMPARISON RESULTS")
+    print("=" * 65)
+
+    print(
+        report.round(4).to_string(index=False)
+    )
+
+    print("\nUpdated split_and_baseline.json")
+
+    return report
+
+
 def main():
 
     df = load_features()
@@ -659,16 +893,26 @@ def main():
         y_test
     )
 
-    # Task 3: Compare all 16 models
+    # Task 3: Compare 16 models
     compare_models(
         X_train,
         y_train
     )
 
+    # Task 4: Handle class imbalance
+    compare_imbalance(
+        X_train,
+        X_test,
+        y_train,
+        y_test
+    )
+
     print("\nPart D Task 1 completed successfully")
     print("Part D Task 2 completed successfully")
     print("Part D Task 3 completed successfully")
+    print("Part D Task 4 completed successfully")
 
 
 if __name__ == "__main__":
     main()
+

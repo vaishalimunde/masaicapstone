@@ -224,6 +224,8 @@ Pending implementation.
 
 | D-2: Logistic Regression vs Decision Tree vs Gradient Boosting | Actual AUC means, two-standard-deviation ranges, accuracy gaps and fit times (`outputs/model_comparison.csv`) | Logistic Regression | May miss nonlinear relationships and complex feature interactions |
 
+| D-3: No correction vs balanced class weights vs SMOTE | Recall: 34.8%, 75.8%, 74.2%; accuracy: 88.5%, 79.1%, 79.3% (`outputs/imbalance_comparison.csv`) | Balanced class weights | Lower precision and accuracy, more false positives and increased outreach workload |
+
 ## Decision Memo
 
 To be completed after evaluating Parts A to E.
