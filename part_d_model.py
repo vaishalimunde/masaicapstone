@@ -21,6 +21,7 @@ from sklearn.ensemble import (
 )
 from imblearn.over_sampling import SMOTE
 from sklearn.metrics import precision_score, f1_score
+from sklearn.metrics import confusion_matrix
 
 OUTPUT_DIR = Path("outputs")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -863,7 +864,295 @@ def compare_imbalance(
     return report
 
 
-def main():
+# Task 5: Cost-based threshold selection
+def evaluate_thresholds(
+    X_train,
+    X_test,
+    y_train,
+    y_test
+):
+
+    print("\nCOST-BASED THRESHOLD SELECTION")
+    print("=" * 65)
+
+    # ----------------------------------------
+    # 1. Define business economics
+    # ----------------------------------------
+
+    CONTACT_COST = 500
+    RETENTION_RATE = 0.35
+    CUSTOMER_VALUE = 4800
+
+    # ----------------------------------------
+    # 2. Train plain logistic regression
+    # ----------------------------------------
+
+    pipeline = build_pipeline(
+        LogisticRegression(
+            max_iter=1000,
+            random_state=RANDOM_STATE
+        )
+    )
+
+    pipeline.fit(
+        X_train,
+        y_train
+    )
+
+    # Predict churn probabilities
+    probabilities = pipeline.predict_proba(
+        X_test
+    )[:, 1]
+
+    assert len(probabilities) == 478
+
+    # ----------------------------------------
+    # 3. Define all 13 thresholds
+    # ----------------------------------------
+
+    thresholds = [
+        i / 100
+        for i in range(10, 71, 5)
+    ]
+
+    results = []
+
+    # ----------------------------------------
+    # 4. Evaluate each threshold
+    # ----------------------------------------
+
+    for threshold in thresholds:
+
+        predictions = (
+            probabilities >= threshold
+        ).astype(int)
+
+        tn, fp, fn, tp = confusion_matrix(
+            y_test,
+            predictions,
+            labels=[0, 1]
+        ).ravel()
+
+        precision = precision_score(
+            y_test,
+            predictions,
+            zero_division=0
+        )
+
+        recall = recall_score(
+            y_test,
+            predictions,
+            zero_division=0
+        )
+
+        f1 = f1_score(
+            y_test,
+            predictions,
+            zero_division=0
+        )
+
+        # Calculate financial benefit
+        gross_benefit = (
+            tp
+            * RETENTION_RATE
+            * CUSTOMER_VALUE
+        )
+
+        contact_expenses = (
+            (tp + fp) * CONTACT_COST
+        )
+
+        net_value = (
+            gross_benefit
+            - contact_expenses
+        )
+
+        results.append({
+
+            "threshold": threshold,
+
+            "tp": int(tp),
+
+            "fp": int(fp),
+
+            "fn": int(fn),
+
+            "precision": precision,
+
+            "recall": recall,
+
+            "f1": f1,
+
+            "net_value_inr": round(
+                float(net_value), 2
+            )
+        })
+
+    # ----------------------------------------
+    # 5. Save threshold comparison table
+    # ----------------------------------------
+
+    report = pd.DataFrame(results)
+
+    assert len(report) == 13
+
+    report.to_csv(
+        OUTPUT_DIR / "threshold_table.csv",
+        index=False,
+        float_format="%.6f"
+    )
+
+    print("\nTHRESHOLD COMPARISON TABLE")
+    print("=" * 65)
+
+    print(
+        report.round(4).to_string(
+            index=False
+        )
+    )
+
+    # ----------------------------------------
+    # 6. Find maximum net value
+    # ----------------------------------------
+
+    best_net = report.sort_values(
+        ["net_value_inr", "threshold"],
+        ascending=[False, True]
+    ).iloc[0]
+
+    # ----------------------------------------
+    # 7. Find maximum F1-score
+    # ----------------------------------------
+
+    # On a tie, choose the lower threshold
+    best_f1 = report.sort_values(
+        ["f1", "threshold"],
+        ascending=[False, True]
+    ).iloc[0]
+
+    # ----------------------------------------
+    # 8. Save chosen threshold JSON
+    # ----------------------------------------
+
+    chosen = {
+
+        "threshold": float(
+            best_net["threshold"]
+        ),
+
+        "net_value_inr": float(
+            best_net["net_value_inr"]
+        ),
+
+        "f1_optimal_threshold": float(
+            best_f1["threshold"]
+        ),
+
+        "net_value_at_f1_optimal_inr": float(
+            best_f1["net_value_inr"]
+        )
+    }
+
+    with open(
+        OUTPUT_DIR / "chosen_threshold.json",
+        "w",
+        encoding="utf-8"
+    ) as file:
+
+        json.dump(
+            chosen,
+            file,
+            indent=4
+        )
+
+    # ----------------------------------------
+    # 9. Compare financial outcomes
+    # ----------------------------------------
+
+    value_difference = (
+        chosen["net_value_inr"]
+        - chosen["net_value_at_f1_optimal_inr"]
+    )
+
+    print("\nCHOSEN THRESHOLD")
+    print("=" * 65)
+
+    for key, value in chosen.items():
+        print(f"{key}: {value}")
+
+    print(
+        "\nNet value advantage over F1-optimal:",
+        value_difference,
+        "INR"
+    )
+
+    return report, chosen
+
+# Task 5B: Contact cost sensitivity analysis
+def analyze_contact_cost(report):
+
+    print("\nDOUBLED CONTACT COST ANALYSIS")
+    print("=" * 65)
+
+    sensitivity = report.copy()
+
+    NEW_CONTACT_COST = 1000
+
+    sensitivity["net_value_at_1000_inr"] = (
+        sensitivity["tp"] * 0.35 * 4800
+        -
+        (
+            sensitivity["tp"]
+            + sensitivity["fp"]
+        ) * NEW_CONTACT_COST
+    ).round(2)
+
+    best_new = sensitivity.sort_values(
+        ["net_value_at_1000_inr", "threshold"],
+        ascending=[False, True]
+    ).iloc[0]
+
+    print(
+        sensitivity[
+            [
+                "threshold",
+                "tp",
+                "fp",
+                "fn",
+                "net_value_inr",
+                "net_value_at_1000_inr"
+            ]
+        ].to_string(index=False)
+    )
+
+    print("\nBEST THRESHOLD AT INR 1000")
+
+    print(
+        "Threshold:",
+        float(best_new["threshold"])
+    )
+
+    print(
+        "Net value:",
+        float(best_new["net_value_at_1000_inr"])
+    )
+
+    print(
+        "Total customers contacted:",
+        int(best_new["tp"] + best_new["fp"])
+    )
+
+    print(
+        "Actual churners identified:",
+        int(best_new["tp"])
+    )
+
+    print(
+        "Actual churners missed:",
+        int(best_new["fn"])
+    )
+
+    return sensitivity 
 
     df = load_features()
 
@@ -913,6 +1202,74 @@ def main():
     print("Part D Task 4 completed successfully")
 
 
+def main():
+
+    df = load_features()
+
+    X, y = prepare_features(df)
+
+    X_train, X_test, y_train, y_test = (
+        split_data(X, y)
+    )
+
+    # Task 1: Split and baseline
+    split_and_baseline(
+        X_train,
+        X_test,
+        y_train,
+        y_test
+    )
+
+    # Task 2A: Leakage scan
+    leakage_scan(df, y)
+
+    # Task 2B: Leakage model comparison
+    leakage_model_comparison(
+        df,
+        X_train,
+        X_test,
+        y_train,
+        y_test
+    )
+
+    # Task 3: Compare 16 models
+    compare_models(
+        X_train,
+        y_train
+    )
+
+    # Task 4: Class imbalance
+    compare_imbalance(
+        X_train,
+        X_test,
+        y_train,
+        y_test
+    )
+
+    # Task 5A: Cost-based threshold
+    threshold_report, chosen = (
+        evaluate_thresholds(
+            X_train,
+            X_test,
+            y_train,
+            y_test
+        )
+    )
+
+    # Task 5B: Doubled contact cost
+    analyze_contact_cost(
+        threshold_report
+    )
+
+    print("\nPart D Task 1 completed successfully")
+    print("Part D Task 2 completed successfully")
+    print("Part D Task 3 completed successfully")
+    print("Part D Task 4 completed successfully")
+    print("Part D Task 5 completed successfully")
+
+
 if __name__ == "__main__":
     main()
+
+
 

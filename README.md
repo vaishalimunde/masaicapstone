@@ -226,6 +226,8 @@ Pending implementation.
 
 | D-3: No correction vs balanced class weights vs SMOTE | Recall: 34.8%, 75.8%, 74.2%; accuracy: 88.5%, 79.1%, 79.3% (`outputs/imbalance_comparison.csv`) | Balanced class weights | Lower precision and accuracy, more false positives and increased outreach workload |
 
+### D-4. Trade-off: Cost-Based Outreach Threshold
+| D-4: Net-value optimal vs F1-optimal threshold | T=0.30: INR 27,160; T=0.25: INR 26,700; difference INR 460; doubled contact cost: T=0.70, INR 8,880 (`outputs/threshold_table.csv`, `outputs/chosen_threshold.json`) | Net-value optimal threshold 0.30 | May miss additional churners; depends on assumed contact cost, retention rate and customer value |
 ## Decision Memo
 
 To be completed after evaluating Parts A to E.
