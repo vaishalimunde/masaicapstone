@@ -255,7 +255,23 @@ The extraction runs offline using the provided mock_llm.py.
 
 ### E-2. Trade-off: Grounded Retrieval and Configuration Selection
 ### Part E2 — Grounded Retrieval and RAG
+### Part E3 — Guardrails and Rate Limiting
 
+Run:
+
+    python guards.py
+
+This validates customer input against empty messages,
+excessive length, prohibited prompt injection phrases
+and repeated characters.
+
+It also evaluates a sliding-window rate limiter allowing
+a maximum of 10 accepted requests within 60 seconds.
+
+Generated files:
+
+- outputs/guard_results.csv
+- outputs/rate_limit_results.csv
 Run:
 
     python rag.py
