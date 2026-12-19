@@ -228,6 +228,18 @@ Pending implementation.
 
 ### D-4. Trade-off: Cost-Based Outreach Threshold
 | D-4: Net-value optimal vs F1-optimal threshold | T=0.30: INR 27,160; T=0.25: INR 26,700; difference INR 460; doubled contact cost: T=0.70, INR 8,880 (`outputs/threshold_table.csv`, `outputs/chosen_threshold.json`) | Net-value optimal threshold 0.30 | May miss additional churners; depends on assumed contact cost, retention rate and customer value |
+
+### D-5. Logistic Regression Coefficients and Business Actions
+### Part D — Churn Model and Outreach Threshold
+
+Run:
+
+    python part_d_model.py
+
+This performs the train-test split, leakage detection,
+16-model comparison, class imbalance analysis,
+cost-based threshold optimization, coefficient extraction
+and out-of-fold churn scoring.
 ## Decision Memo
 
 To be completed after evaluating Parts A to E.

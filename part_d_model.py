@@ -22,6 +22,7 @@ from sklearn.ensemble import (
 from imblearn.over_sampling import SMOTE
 from sklearn.metrics import precision_score, f1_score
 from sklearn.metrics import confusion_matrix
+from sklearn.model_selection import cross_val_predict
 
 OUTPUT_DIR = Path("outputs")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -1202,6 +1203,282 @@ def analyze_contact_cost(report):
     print("Part D Task 4 completed successfully")
 
 
+# Task 6A: Logistic regression coefficients
+def save_lr_coefficients(X_train, y_train):
+
+    print("\nLOGISTIC REGRESSION COEFFICIENTS")
+    print("=" * 65)
+
+    # Build plain logistic regression pipeline
+    pipeline = build_pipeline(
+        LogisticRegression(
+            max_iter=1000,
+            random_state=RANDOM_STATE
+        )
+    )
+
+    # Fit using training rows only
+    pipeline.fit(X_train, y_train)
+
+    # Extract the final model from the pipeline
+    model = pipeline.steps[-1][1]
+
+    # Extract coefficients
+    coefficients = model.coef_[0]
+
+    # Match coefficients to feature names
+    report = pd.DataFrame({
+
+        "feature": X_train.columns,
+
+        "coefficient": coefficients
+    })
+
+    # Verify all 12 features are present
+    assert len(report) == 12
+
+    # Save coefficients
+    report.to_csv(
+        OUTPUT_DIR / "lr_coefficients.csv",
+        index=False,
+        float_format="%.6f"
+    )
+
+    print(
+        report.round(4).to_string(
+            index=False
+        )
+    )
+
+    print("\nSaved lr_coefficients.csv")
+
+    return report
+
+# Task 6B: Out-of-fold churn scoring
+def generate_churn_scores(df, X, y):
+
+    print("\nOUT-OF-FOLD CHURN SCORING")
+    print("=" * 65)
+
+    # ----------------------------------------
+    # 1. Read selected threshold from Task 5
+    # ----------------------------------------
+
+    with open(
+        OUTPUT_DIR / "chosen_threshold.json",
+        "r",
+        encoding="utf-8"
+    ) as file:
+
+        chosen = json.load(file)
+
+    threshold = float(chosen["threshold"])
+
+    print("High-risk threshold:", threshold)
+
+    print(
+        "Medium-risk threshold:",
+        threshold / 2
+    )
+
+    # ----------------------------------------
+    # 2. Build plain logistic regression
+    # ----------------------------------------
+
+    pipeline = build_pipeline(
+        LogisticRegression(
+            max_iter=1000,
+            random_state=RANDOM_STATE
+        )
+    )
+
+    # ----------------------------------------
+    # 3. Define stratified 5-fold CV
+    # ----------------------------------------
+
+    cv = StratifiedKFold(
+        n_splits=5,
+        shuffle=True,
+        random_state=RANDOM_STATE
+    )
+
+    # ----------------------------------------
+    # 4. Generate out-of-fold probabilities
+    # ----------------------------------------
+
+    probabilities = cross_val_predict(
+        pipeline,
+        X,
+        y,
+        cv=cv,
+        method="predict_proba"
+    )[:, 1]
+
+    # Verify probability count and range
+    assert len(probabilities) == 2388
+
+    assert np.isfinite(probabilities).all()
+
+    assert (
+        (probabilities >= 0)
+        & (probabilities <= 1)
+    ).all()
+
+    # ----------------------------------------
+    # 5. Calculate overall OOF ROC-AUC
+    # ----------------------------------------
+
+    oof_auc = roc_auc_score(
+        y,
+        probabilities
+    )
+
+    print(
+        "\nOOF ROC-AUC:",
+        round(oof_auc, 4)
+    )
+
+    # ----------------------------------------
+    # 6. Assign risk bands
+    # ----------------------------------------
+
+    risk_bands = np.select(
+
+        [
+            probabilities >= threshold,
+
+            probabilities >= threshold / 2
+        ],
+
+        [
+            "High",
+            "Medium"
+        ],
+
+        default="Low"
+    )
+
+    # ----------------------------------------
+    # 7. Create subscriber score table
+    # ----------------------------------------
+
+    scores = pd.DataFrame({
+
+        "subscriber_id":
+            df["subscriber_id"].to_numpy(),
+
+        "churn_probability":
+            probabilities.round(4),
+
+        "risk_band":
+            risk_bands
+    })
+
+    assert len(scores) == 2388
+
+    assert scores["subscriber_id"].is_unique
+
+    # Save only required columns
+    scores.to_csv(
+        OUTPUT_DIR / "churn_scores.csv",
+        index=False,
+        float_format="%.4f"
+    )
+
+    # ----------------------------------------
+    # 8. Attach actual churn labels temporarily
+    # ----------------------------------------
+
+    evaluation = scores.copy()
+
+    evaluation["churned"] = np.asarray(y)
+
+    # ----------------------------------------
+    # 9. Calculate risk-band counts and rates
+    # ----------------------------------------
+
+    rows_per_band = {}
+
+    churn_rate_per_band = {}
+
+    for band in ["High", "Medium", "Low"]:
+
+        group = evaluation[
+            evaluation["risk_band"] == band
+        ]
+
+        rows_per_band[band] = int(
+            len(group)
+        )
+
+        churn_rate_per_band[band] = (
+            round(float(group["churned"].mean()), 4)
+            if len(group) > 0
+            else None
+        )
+
+    # ----------------------------------------
+    # 10. Build summary JSON
+    # ----------------------------------------
+
+    summary = {
+
+        "oof_roc_auc": round(
+            float(oof_auc), 4
+        ),
+
+        "threshold": threshold,
+
+        "rows_per_band": rows_per_band,
+
+        "churn_rate_per_band":
+            churn_rate_per_band
+    }
+
+    assert sum(
+        rows_per_band.values()
+    ) == 2388
+
+    with open(
+        OUTPUT_DIR / "churn_scores_summary.json",
+        "w",
+        encoding="utf-8"
+    ) as file:
+
+        json.dump(
+            summary,
+            file,
+            indent=4
+        )
+
+    # ----------------------------------------
+    # 11. Display results
+    # ----------------------------------------
+
+    print("\nFIRST 10 SUBSCRIBER SCORES")
+
+    print(
+        scores.head(10).to_string(
+            index=False
+        )
+    )
+
+    print("\nCHURN SCORES SUMMARY")
+
+    print(
+        json.dumps(
+            summary,
+            indent=4
+        )
+    )
+
+    print("\nSaved churn_scores.csv")
+
+    print("Saved churn_scores_summary.json")
+
+    return scores, summary
+
+
 def main():
 
     df = load_features()
@@ -1256,20 +1533,41 @@ def main():
         )
     )
 
-    # Task 5B: Doubled contact cost
+    # Task 5B: Contact cost sensitivity
     analyze_contact_cost(
         threshold_report
     )
 
-    print("\nPart D Task 1 completed successfully")
+    # Task 6A: Model coefficients
+    save_lr_coefficients(
+        X_train,
+        y_train
+    )
+
+    # Task 6B: OOF churn scoring
+    generate_churn_scores(
+        df,
+        X,
+        y
+    )
+
+    print("\n" + "=" * 65)
+
+    print("Part D Task 1 completed successfully")
     print("Part D Task 2 completed successfully")
     print("Part D Task 3 completed successfully")
     print("Part D Task 4 completed successfully")
     print("Part D Task 5 completed successfully")
+    print("Part D Task 6 completed successfully")
+
+    print("\nPART D COMPLETED SUCCESSFULLY")
+
+    print("=" * 65)
 
 
 if __name__ == "__main__":
     main()
+
 
 
 
