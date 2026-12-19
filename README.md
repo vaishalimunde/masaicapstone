@@ -253,6 +253,24 @@ quality and prompt-cleaning savings.
 
 The extraction runs offline using the provided mock_llm.py.
 
+### E-2. Trade-off: Grounded Retrieval and Configuration Selection
+### Part E2 — Grounded Retrieval and RAG
+
+Run:
+
+    python rag.py
+
+This creates article and overlapping-window chunks,
+generates 256-dimensional embeddings, evaluates 24
+retrieval configurations, selects the best configuration
+with zero wrong answers and compares bare and six-rule
+prompts.
+
+Generated files:
+
+- outputs/retrieval_eval.csv
+- outputs/rag_choice.json
+- outputs/prompt_ablation.csv
 ## Project Status
 
 - [x] Part A - Ingest, Validate and Clean
