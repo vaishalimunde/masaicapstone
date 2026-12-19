@@ -240,9 +240,18 @@ This performs the train-test split, leakage detection,
 16-model comparison, class imbalance analysis,
 cost-based threshold optimization, coefficient extraction
 and out-of-fold churn scoring.
-## Decision Memo
+### Part E1 — Validated Ticket Extraction
 
-To be completed after evaluating Parts A to E.
+Run:
+
+    python part_e_extract.py
+
+This reads the first 300 cleaned tickets in ticket ID
+order, validates JSON responses, compares retry limits
+of one, two and three attempts, and calculates extraction
+quality and prompt-cleaning savings.
+
+The extraction runs offline using the provided mock_llm.py.
 
 ## Project Status
 
