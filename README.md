@@ -287,10 +287,37 @@ Generated files:
 - outputs/retrieval_eval.csv
 - outputs/rag_choice.json
 - outputs/prompt_ablation.csv
-## Project Status
 
-- [x] Part A - Ingest, Validate and Clean
-- [ ] Part B - Relational Layer and SQL
-- [ ] Part C - Statistical Evidence
-- [ ] Part D - Churn Prediction
-- [ ] Part E - AI Customer Support and Retention
+### Part E4 — Streamlit Care Console
+
+Prerequisites:
+
+- Generate the synthetic datasets.
+- Complete the E2 retrieval evaluation.
+- Generate outputs/rag_choice.json.
+- Implement the E3 input guard.
+
+Run the application locally:
+
+    python -m streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+
+The application validates customer questions using
+the input guard and retrieves policy information using
+the selected RAG configuration.
+
+The knowledge-base embeddings are cached using
+st.cache_resource. Each session stores its own
+question and outcome history in st.session_state.
+
+The application uses the supplied offline mock
+language model and requires no API key or deployment.
+
+Stop the application using Control + C.
+
+Run automated application tests:
+
+    pytest -q tests/test_app.py | tee outputs/pytest_app.txt
+
+Generated test report:
+
+- outputs/pytest_app.txt
